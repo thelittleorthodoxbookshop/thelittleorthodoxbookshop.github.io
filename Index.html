@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Daily Prayers and Readings: Little Orthodox Bookshop</title>
+  <meta name="description" content="Morning and Evening Prayers with the day's Orthodox readings, emailed each morning at 5am.">
+  <style>
+    body { margin:0; background:#f6f3ee; font-family: Georgia, 'Times New Roman', serif; color:#222; }
+    .card { max-width:520px; margin:32px auto; background:#fff; padding:28px 24px; }
+    h1 { font-weight:normal; font-size:28px; margin:0 0 6px; color:#6b1d1d; }
+    .sub { color:#666; font-style:italic; margin:0 0 20px; }
+    p { font-size:17px; line-height:1.55; }
+    label { display:block; font-size:16px; margin:16px 0 6px; }
+    input[type=text], input[type=email] { width:100%; box-sizing:border-box; font-size:17px; padding:10px; border:1px solid #ccc; border-radius:4px; font-family:inherit; }
+    .tick { display:flex; gap:10px; align-items:flex-start; margin:14px 0; font-size:16px; line-height:1.4; }
+    .tick input { margin-top:4px; width:18px; height:18px; flex:none; }
+    .tick label { margin:0; }
+    button { margin-top:18px; background:#6b1d1d; color:#fff; border:none; font-size:17px; padding:12px 22px; border-radius:4px; cursor:pointer; font-family:inherit; }
+    button:disabled { opacity:.6; }
+    .msg { margin-top:16px; font-size:16px; }
+    .err { color:#a00; }
+    .trap { position:absolute; left:-5000px; }
+    .small { font-size:13px; color:#777; margin-top:24px; }
+    [hidden] { display:none !important; }
+    @media (max-width:560px) { .card { margin:0; min-height:100vh; } }
+  </style>
+</head>
+<body>
+  <!-- Sign-up (normal visit) -->
+  <div class="card" id="signup">
+    <h1>Daily Prayers and Readings</h1>
+    <p class="sub">from the Little Orthodox Bookshop</p>
+    <p>Each morning at 5am, receive Morning and Evening Prayers, the psalm for the day, and the day's Epistle and Gospel from the Orthodox lectionary, all in one email.</p>
+
+    <form id="f">
+      <label for="name">Your name</label>
+      <input type="text" id="name" name="name" autocomplete="name">
+
+      <label for="email">Email address</label>
+      <input type="email" id="email" name="email" required autocomplete="email">
+
+      <div class="trap" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+
+      <div class="tick"><input type="checkbox" id="readings" name="readings" checked required>
+        <label for="readings">Yes, send me the daily prayers and readings.</label></div>
+      <div class="tick"><input type="checkbox" id="news" name="news">
+        <label for="news">Also send me occasional news and offers from the Little Orthodox Bookshop. <em>(Optional)</em></label></div>
+
+      <button id="btn" type="submit">Sign up</button>
+      <div id="msg" class="msg" role="status"></div>
+    </form>
+    <p class="small">You can unsubscribe at any time using the link in every email. We never share your details.</p>
+  </div>
+
+  <!-- Unsubscribe (link from an email) -->
+  <div class="card" id="unsub" hidden>
+    <h1>Unsubscribe</h1>
+    <p class="sub">Daily Prayers and Readings</p>
+    <p id="unsubText">Stop the daily prayers and readings emails to <strong id="unsubEmail"></strong>?</p>
+    <button id="unsubBtn" type="button">Unsubscribe</button>
+    <div id="unsubMsg" class="msg" role="status"></div>
+  </div>
+
+  <script>
+    // The Google Sheet sign-up app (Apps Script web app link ending in /exec).
+    var APP_URL = 'https://script.google.com/macros/s/AKfycbz8yDmOXswYG-ev4g9yH6uRXbAcbVsrNNY8McxG05qiW_2puWAZoqZW7pdtu1XhGd2-tw/exec';
+
+    // credentials:'omit' sends no Google cookies, so it works whatever accounts the phone is signed in to.
+    // text/plain avoids a CORS preflight, which Apps Script doesn't answer.
+    function post(data) {
+      return fetch(APP_URL, {
+        method: 'POST', credentials: 'omit', redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(data)
+      }).then(function (r) { return r.json(); });
+    }
+
+    var params = new URLSearchParams(location.search);
+
+    if (params.get('action') === 'unsubscribe') {
+      // ---- Unsubscribe flow: one tap to confirm (so link-checkers in mail apps can't unsubscribe people by accident)
+      document.getElementById('signup').hidden = true;
+      document.getElementById('unsub').hidden = false;
+      var email = params.get('email') || '', t = params.get('t') || '';
+      document.getElementById('unsubEmail').textContent = email;
+      var ubtn = document.getElementById('unsubBtn'), umsg = document.getElementById('unsubMsg');
+      ubtn.addEventListener('click', function () {
+        ubtn.disabled = true; umsg.className = 'msg'; umsg.textContent = 'Unsubscribing…';
+        post({ action: 'unsubscribe', email: email, t: t })
+          .then(function (res) {
+            if (res.ok) {
+              document.getElementById('unsubText').textContent = 'Done. ' + email + ' will no longer receive the daily prayers and readings. You can sign up again at any time.';
+              ubtn.hidden = true; umsg.textContent = '';
+            } else { ubtn.disabled = false; umsg.className = 'msg err'; umsg.textContent = res.error || 'Something went wrong. Please try again.'; }
+          })
+          .catch(function () { ubtn.disabled = false; umsg.className = 'msg err'; umsg.textContent = 'Could not reach the service. Please try again, or reply to any email and we will remove you.'; });
+      });
+    } else {
+      // ---- Sign-up flow
+      var form = document.getElementById('f'), btn = document.getElementById('btn'), msg = document.getElementById('msg');
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!form.reportValidity()) return;
+        btn.disabled = true; msg.className = 'msg'; msg.textContent = 'Signing you up…';
+        post({
+          name: form.name.value, email: form.email.value, website: form.website.value,
+          readings: form.readings.checked ? 'on' : '', news: form.news.checked ? 'on' : ''
+        })
+          .then(function (res) {
+            if (res.ok) {
+              form.innerHTML = '<p><strong>Thank you!</strong> You\'re signed up. A welcome email is on its way (check your spam folder if it doesn\'t arrive), and your first prayers and readings will arrive at 5am.</p>';
+            } else { btn.disabled = false; msg.className = 'msg err'; msg.textContent = res.error || 'Something went wrong. Please try again.'; }
+          })
+          .catch(function () { btn.disabled = false; msg.className = 'msg err'; msg.textContent = 'Could not reach the sign-up service. Please check your connection and try again.'; });
+      });
+    }
+  </script>
+</body>
+</html>
